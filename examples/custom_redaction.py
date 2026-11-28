@@ -10,9 +10,9 @@ Built-in patterns cover API keys, Bearer tokens, passwords, emails, and IPs.
 This example shows how to add custom patterns for organization-specific secrets.
 """
 
-from observra import initialize
+from observra import configure_redactor, initialize
 from observra.core.context import initialize_trace
-from observra.core.events import configure_redactor, create_event
+from observra.core.events import create_event
 
 # Initialize the pipeline
 initialize(backend="jsonl", path="redaction_demo.jsonl")

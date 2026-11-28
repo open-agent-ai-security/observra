@@ -17,6 +17,7 @@ The public API is intentionally small:
   Pydantic AI) into that pipeline.
 - `emit` — send events from hosts without a shipped adapter.
 - `initialize_session` — set host-provided session identity.
+- `configure_redactor` — add org-specific redaction patterns.
 - `create_logging_handler` — capture standard-library logs as telemetry.
 - `get_stats` / `get_metrics` — inspect pipeline health.
 
@@ -125,8 +126,10 @@ def initialize(backend: str = "jsonl", **kwargs) -> None:
     if misrouted:
         logger.warning(
             f"initialize() does not handle {misrouted!r} — these kwargs are silently ignored. "
-            f"Use configure_redactor() for custom_patterns, create_plugin(..., cost_threshold_usd=...) "
-            f"for cost config, and initialize_session() for session identity."
+            "Use observra.configure_redactor(custom_patterns=...) for redaction patterns, "
+            "observra.create_plugin(..., cost_threshold_usd=...) for cost alerts, "
+            "observra.create_plugin(..., cost_calculator=observra.core.cost.CostCalculator(pricing_config_path=...)) "
+            "for custom pricing, and observra.initialize_session(session_id=...) for session identity."
         )
 
     queue_size = kwargs.pop("queue_size", 1000)
@@ -322,7 +325,7 @@ def get_stats() -> dict:
 
 from observra import observability  # noqa: E402
 from observra.core.context import initialize_session  # noqa: E402
-from observra.core.events import TelemetryEvent  # noqa: E402
+from observra.core.events import TelemetryEvent, configure_redactor  # noqa: E402
 from observra.core.storage import StorageBackend  # noqa: E402
 from observra.log import emit  # noqa: E402
 
@@ -336,6 +339,7 @@ __all__ = [
     "create_logging_handler",
     "emit",
     "initialize_session",
+    "configure_redactor",
     "get_stats",
     "get_metrics",
     "observability",
