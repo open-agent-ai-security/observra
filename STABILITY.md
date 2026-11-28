@@ -17,7 +17,7 @@ These fail differently and evolve independently, so each has its own version lin
 | Surface | Version line | Source of truth | Current value |
 |---|---|---|---|
 | **Library / API** | package `__version__` (semver) | `src/observra/__init__.py` | see `observra.__version__` / [PyPI](https://pypi.org/project/observra/) — not copied here, so this doc can't go stale on release |
-| **Event / CIM schema** | `schema` anchor `observra:<MAJOR>.<MINOR>` | `schema/cim_schema.toml` `[meta] version` → `CIM_VERSION` | `observra:1.0` |
+| **Event / CIM schema** | `schema` anchor `observra:<MAJOR>.<MINOR>` | `schema/cim_schema.toml` `[meta] version` → `CIM_VERSION` | `observra:1.1` |
 
 **The key principle: an API major is not a schema major.** A pure library refactor
 bumps the package, not the schema. A new optional log field bumps the schema
@@ -56,7 +56,7 @@ the next package MAJOR.
 
 ## Stable — Event / CIM schema
 
-Governed by the schema version (`CIM_VERSION`, currently `1.0`), **not** the package
+Governed by the schema version (`CIM_VERSION`, currently `1.1`), **not** the package
 version. The single source of truth is `schema/cim_schema.toml`. Within a schema
 **MAJOR**, the published event stream is a stable contract:
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Optional
 
-CIM_VERSION = "1.0"
+CIM_VERSION = "1.1"
 PRODUCT_ID = "observra"
 
 

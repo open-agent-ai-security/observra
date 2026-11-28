@@ -41,6 +41,11 @@ _DETECTION_RULES: list[dict[str, Any]] = [
         "check": lambda et, d: d.get("has_injection_patterns") is True,
     },
     {
+        "name": "Invisible Character Smuggling Detected",
+        "severity": "high",
+        "check": lambda et, d: d.get("has_smuggling_patterns") is True,
+    },
+    {
         "name": "Cost Threshold Exceeded",
         "severity": "medium",
         "check": lambda et, d: et == "cost_threshold_exceeded",
@@ -92,7 +97,7 @@ def evaluate_rules(event_type: str, data: dict[str, Any] | None) -> dict[str, An
     """Evaluate all detection rules against an event and return matched annotations.
 
     Called by ``create_event()`` against the *unredacted* merged data dict so
-    that boolean/numeric fields (``has_injection_patterns``, ``error_class``,
+    that boolean/numeric fields (``has_injection_patterns``, ``has_smuggling_patterns``, ``error_class``,
     ``total_tokens``, ``cost_usd``) retain their real values during evaluation,
     even for events that later go through hot-path string stripping.
 

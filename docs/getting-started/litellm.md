@@ -98,7 +98,11 @@ plugin = create_plugin("litellm", capture_content=True)
 ```
 
 When enabled, user messages are scanned for injection patterns. Flagged
-events include `has_injection_patterns: true` in the event data.
+events include `has_injection_patterns: true` in the event data. The same
+scan flags invisible-character smuggling (zero-width spaces, bidi overrides,
+tag characters, control codes) as `has_smuggling_patterns: true` with the
+class names in `smuggling_patterns` — a flag only, the content is never
+modified.
 
 ## Async and streaming
 

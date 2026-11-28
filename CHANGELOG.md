@@ -12,6 +12,9 @@ for how releases are cut.
 
 ## [Unreleased]
 
+### Added
+- Flag-only invisible-character (ASCII/Unicode smuggling) detector as a second security marker next to the regex prompt-injection detector: `has_smuggling_patterns`, `smuggling_patterns` (class names such as `ZERO_WIDTH`, `BIDI_CONTROL`, `TAG_CHARS`, `C0_CONTROL`) and `smuggling_char_count` are stamped on the same events and text fields as the injection markers, with a new high-severity "Invisible Character Smuggling Detected" detection rule. Code-point table ported from socxen's canonicalizer; nothing is mutated. New optional `data` keys → CIM schema `1.0` → `1.1` (closes #116).
+
 ## [1.1.2] — 2026-09-11
 
 ### Added
