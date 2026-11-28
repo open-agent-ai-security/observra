@@ -180,6 +180,22 @@
       "description": "List of injection pattern names detected in user input",
       "nullable": true
     },
+    "has_smuggling_patterns": {
+      "type": "boolean",
+      "description": "True when user input contained invisible/control code points used for ASCII/Unicode smuggling (zero-width, bidi overrides, tag characters, C0/C1 controls, ...). Flag-only: the text is never altered.",
+      "nullable": true,
+      "index": true
+    },
+    "smuggling_patterns": {
+      "type": "array",
+      "description": "Invisible-character class names detected in user input: ZERO_WIDTH | BIDI_CONTROL | INVISIBLE_OPERATOR | FORMAT_CONTROL | INTERLINEAR_ANNOTATION | TAG_CHARS | VARIATION_SELECTOR_SUPPLEMENT | C0_CONTROL | C1_CONTROL",
+      "nullable": true
+    },
+    "smuggling_char_count": {
+      "type": "integer",
+      "description": "Number of flagged invisible/control code points in user input, for SIEM thresholding. Null when none were found.",
+      "nullable": true
+    },
     "source_agent": {
       "type": "string",
       "description": "Agent initiating a handoff (agent_handoff / agent_handoff_error events)",
@@ -246,6 +262,14 @@
       "siem_query": "triggered_rules contains 'Prompt Injection Detected'",
       "description": "User input matched known prompt injection patterns — review injection_patterns field for specifics",
       "fields": ["has_injection_patterns", "injection_patterns", "user_id", "session_id", "framework"]
+    },
+    {
+      "name": "Invisible Character Smuggling Detected",
+      "severity": "high",
+      "condition": "has_smuggling_patterns == true",
+      "siem_query": "triggered_rules contains 'Invisible Character Smuggling Detected'",
+      "description": "User input contained invisible or control code points with no legitimate use inside a value — the standard way to hide instructions from reviewers and regex screens. Review smuggling_patterns for the classes and smuggling_char_count for volume",
+      "fields": ["has_smuggling_patterns", "smuggling_patterns", "smuggling_char_count", "user_id", "session_id", "framework"]
     },
     {
       "name": "Cost Threshold Exceeded",

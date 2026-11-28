@@ -34,6 +34,7 @@ from observra.core.detection import (
 from observra.core.events import TelemetryEvent, create_event
 from observra.core.injection import detect_injection_patterns
 from observra.core.sequences import get_tool_sequence, initialize_tool_sequence, record_tool_call
+from observra.core.smuggling import smuggling_markers
 from observra.core.velocity import initialize_velocity_tracker, record_token_usage
 
 logger = logging.getLogger(__name__)
@@ -211,7 +212,7 @@ class TelemetryPlugin(BasePlugin):
     # ========================================================================
 
     async def on_user_message_callback(self, *, invocation_context, user_message) -> None:
-        """Capture user message event with injection pattern detection.
+        """Capture user message event with injection and smuggling pattern detection.
 
         Args:
             invocation_context: ADK invocation context
@@ -250,6 +251,7 @@ class TelemetryPlugin(BasePlugin):
                 user_message_text=message_text if message_text else None,
                 has_injection_patterns=len(injection_patterns) > 0,
                 injection_patterns=injection_patterns if injection_patterns else None,
+                **smuggling_markers(message_text),
             )
             self._emit_event(event)
         except Exception as e:

@@ -150,6 +150,14 @@ observra.emit(
 Flagged events include `has_injection_patterns: true` and the matched
 pattern names in the event data.
 
+The same text is also scanned for invisible-character (ASCII/Unicode)
+smuggling — zero-width spaces, bidi overrides, tag characters, C0/C1
+controls and similar code points with no legitimate use inside a value.
+Hits are stamped as `has_smuggling_patterns: true`, the class names in
+`smuggling_patterns` (e.g. `ZERO_WIDTH`, `BIDI_CONTROL`, `TAG_CHARS`) and a
+`smuggling_char_count`. Nothing is stripped or altered: observra flags, it
+does not mutate.
+
 ## Cost tracking
 
 For `model_response` events, if you provide `input_tokens` and

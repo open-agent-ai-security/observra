@@ -16,6 +16,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from observra.core.cim import CIM_VERSION
 from observra.core.context import initialize_session, initialize_trace
 from observra.core.events import create_event
 
@@ -845,7 +846,7 @@ class TestParserMatchConditions:
     def test_build_payload_has_schema(self):
         backend = self._get_backend()
         payload = backend.build_payload(make_test_event())
-        assert payload["schema"] == "observra:1.0"
+        assert payload["schema"] == f"observra:{CIM_VERSION}"
 
     def test_build_payload_has_type(self):
         backend = self._get_backend()
@@ -869,7 +870,7 @@ class TestParserMatchConditions:
     def test_build_raw_payload_has_schema(self):
         backend = self._get_backend()
         payload = backend.build_raw_payload(make_test_event())
-        assert payload["schema"] == "observra:1.0"
+        assert payload["schema"] == f"observra:{CIM_VERSION}"
 
     def test_build_raw_payload_has_type(self):
         backend = self._get_backend()

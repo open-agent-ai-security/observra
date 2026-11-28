@@ -53,6 +53,7 @@ from .core.sequences import (
     initialize_tool_sequence,
     record_tool_call,
 )
+from .core.smuggling import smuggling_markers
 from .core.velocity import initialize_velocity_tracker, record_token_usage
 
 logger = logging.getLogger(__name__)
@@ -443,7 +444,7 @@ def tool_error(tool_name: str, *, error: Optional[Exception] = None) -> None:
 
 
 def user_message(text: str, *, user_id: Optional[str] = None) -> None:
-    """Emit ``user_message`` with injection pattern detection."""
+    """Emit ``user_message`` with injection and invisible-character smuggling detection."""
     try:
         span_id = get_span_id()
         if not register_emission(EventType.USER_MESSAGE, span_id, source="log"):
@@ -458,6 +459,7 @@ def user_message(text: str, *, user_id: Optional[str] = None) -> None:
             user_message_text=text,
             has_injection_patterns=len(injection_patterns) > 0,
             injection_patterns=injection_patterns if injection_patterns else None,
+            **smuggling_markers(text),
         )
         _emit(event)
     except Exception as exc:
@@ -502,6 +504,7 @@ def emit(
             patterns = detect_injection_patterns(text)
             data["has_injection_patterns"] = bool(patterns)
             data["injection_patterns"] = patterns or None
+            data.update(smuggling_markers(text))
 
         if (
             event_type == EventType.MODEL_RESPONSE

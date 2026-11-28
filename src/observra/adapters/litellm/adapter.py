@@ -25,6 +25,7 @@ from observra.core.context import initialize_session, initialize_trace
 from observra.core.dedup import reset_dedup
 from observra.core.events import TelemetryEvent, create_event
 from observra.core.injection import detect_injection_patterns
+from observra.core.smuggling import scan_smuggling
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,8 @@ class LiteLLMAdapter(CustomLogger):
     Args:
         queue: Event queue proxy from observra.initialize().
         agent_name: Optional agent name for attribution.
-        capture_content: If True, run injection detection on input messages.
+        capture_content: If True, run injection and invisible-character smuggling
+            detection on input messages.
     """
 
     def __init__(
@@ -89,6 +91,27 @@ class LiteLLMAdapter(CustomLogger):
                     return {"has_injection_patterns": True, "injection_patterns": patterns}
         return {}
 
+    def _detect_smuggling(self, kwargs: dict) -> dict:
+        """Flag invisible-character smuggling across all string message contents.
+
+        Classes are unioned and code points summed over the whole message list so
+        a payload split across turns still surfaces as one signal.
+        """
+        if not self._capture_content:
+            return {}
+        classes: list[str] = []
+        count = 0
+        for msg in kwargs.get("messages", []):
+            content = msg.get("content", "")
+            if isinstance(content, str) and content:
+                scan = scan_smuggling(content)
+                if scan.found:
+                    count += scan.count
+                    classes.extend(c for c in scan.patterns if c not in classes)
+        if count:
+            return {"has_smuggling_patterns": True, "smuggling_patterns": classes, "smuggling_char_count": count}
+        return {}
+
     def _handle_success(self, kwargs: dict, response_obj: Any, start_time, end_time) -> None:
         try:
             self._ensure_session()
@@ -109,6 +132,7 @@ class LiteLLMAdapter(CustomLogger):
                 data["cost_usd"] = cost
 
             data.update(self._detect_injection(kwargs))
+            data.update(self._detect_smuggling(kwargs))
 
             event = create_event(
                 event_type="model_response",
