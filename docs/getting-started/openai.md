@@ -114,7 +114,8 @@ For OTel/Dynatrace/Datadog export and production tuning, see
 
 ## Captured Events
 
-- `session_start` / `session_end` — agent span boundaries
+- `session_start` / `session_end` — trace boundaries (one session per `Runner.run`, shared by every agent in a multi-agent run)
+- `agent_start` / `agent_end` — agent span boundaries (one pair per agent, including each handoff target)
 - `model_response` — LLM calls with exact token counts, reasoning tokens, and cost
 - `tool_end` — tool invocations with duration
 - `agent_handoff` — multi-agent transitions with source/target agent names

@@ -7,10 +7,21 @@ Implements TracingProcessor from the OpenAI Agents SDK and satisfies the
 FrameworkAdapter Protocol. Intercepts all span lifecycle events and maps them
 to TelemetryEvents:
 
-    AgentSpanData   -> session_start (on_span_start) + session_end (on_span_end)
+    Trace            -> session_start (on_trace_start) + session_end (on_trace_end)
+    AgentSpanData    -> agent_start (on_span_start) + agent_end (on_span_end)
     GenerationSpanData -> model_response (on_span_end) with exact token data and cost
-    FunctionSpanData -> tool_call (on_span_end) with duration_ms
-    HandoffSpanData  -> handoff (on_span_end) with source/target agent and trigger context
+    FunctionSpanData -> tool_end (on_span_end) with duration_ms
+    HandoffSpanData  -> agent_handoff (on_span_end) with source/target agent and trigger context
+
+The SDK trace is the unit of a run: ``Runner.run`` opens one trace and, on every
+handoff, finishes the current agent span and opens a sibling agent span for the
+next agent. Trace/session context (trace_id, session_id) is therefore initialised
+once per trace so every agent in a multi-agent run shares one observra session
+and the ``agent_handoff`` event is joinable to the target agent's events.
+
+If an agent span arrives for a trace this processor never saw start (processor
+registered mid-run, or spans created without a trace), the adapter falls back to
+treating that agent span as its own session (session_start/session_end).
 
 All 6 TracingProcessor methods are synchronous — no asyncio.run() or await anywhere.
 Token data comes directly from GenerationSpanData.usage (no estimation needed).
@@ -104,6 +115,13 @@ class OpenAIAdapter(TracingProcessor):
         # Used for handoff trigger context (which tool triggered the handoff)
         self._function_spans: dict[str, dict] = {}
 
+        # SDK trace_ids whose on_trace_start we observed (session context initialised)
+        self._active_traces: set[str] = set()
+
+        # Agent spans that had to open their own session because no trace was
+        # active for them (fallback); their span_end closes that session.
+        self._fallback_root_spans: set[Any] = set()
+
         # Initialize cost calculator with OpenAI-specific pricing
         if cost_calculator is not None:
             self._cost_calculator = cost_calculator
@@ -181,39 +199,88 @@ class OpenAIAdapter(TracingProcessor):
     def on_trace_start(self, trace: Any) -> None:
         """TracingProcessor callback: trace started.
 
-        No-op: Agent span handles session lifecycle via on_span_start.
+        The SDK trace is the session boundary. Initializes trace/session context
+        and emits session_start so context vars are set BEFORE any agent spans
+        fire; every agent span in this trace then shares one trace_id/session_id.
+
+        Args:
+            trace: OpenAI Agents SDK Trace object (trace_id, name)
         """
-        pass
+        try:
+            initialize_trace()
+            initialize_session()
+            reset_dedup()
+
+            trace_id = getattr(trace, "trace_id", None)
+            if trace_id is not None:
+                self._active_traces.add(trace_id)
+
+            # agent_name carries the workflow name (Trace.name); agent spans
+            # inside the trace emit agent_start/agent_end with the agent's name.
+            event = create_event(
+                event_type="session_start",
+                agent_name=getattr(trace, "name", None),
+                framework="openai",
+            )
+            self.emit(event)
+        except Exception as e:
+            self._error_count += 1
+            logger.error(f"OpenAIAdapter error in on_trace_start: {e}", exc_info=True)
 
     def on_trace_end(self, trace: Any) -> None:
         """TracingProcessor callback: trace ended.
 
-        No-op: Agent span handles session lifecycle via on_span_end.
+        Emits session_end for the session opened in on_trace_start.
+
+        Args:
+            trace: OpenAI Agents SDK Trace object
         """
-        pass
+        try:
+            trace_id = getattr(trace, "trace_id", None)
+            self._active_traces.discard(trace_id)
+
+            event = create_event(
+                event_type="session_end",
+                agent_name=getattr(trace, "name", None),
+                framework="openai",
+            )
+            self.emit(event)
+        except Exception as e:
+            self._error_count += 1
+            logger.error(f"OpenAIAdapter error in on_trace_end: {e}", exc_info=True)
 
     def on_span_start(self, span: Any) -> None:
         """TracingProcessor callback: span started.
 
-        Handles AgentSpanData: initializes trace/session context and emits
-        session_start event so context vars are set BEFORE any nested spans fire.
+        Handles AgentSpanData: emits agent_start within the session opened by
+        on_trace_start. If no trace is active for this span (processor added
+        mid-run, or spans created without a trace), falls back to initializing
+        context and emitting session_start so the span is still captured.
 
         Args:
             span: OpenAI Agents SDK Span object
         """
         try:
-            if isinstance(span.span_data, AgentSpanData):
-                # Initialize context before any nested spans fire
+            data = span.span_data
+            if not isinstance(data, AgentSpanData):
+                return
+
+            if self._has_active_trace(span):
+                event_type = "agent_start"
+            else:
+                # Fallback: no session context for this span — open one here.
                 initialize_trace()
                 initialize_session()
                 reset_dedup()
-                data = span.span_data
-                event = create_event(
-                    event_type="session_start",
-                    agent_name=data.name,
-                    framework="openai",
-                )
-                self.emit(event)
+                self._fallback_root_spans.add(self._span_key(span))
+                event_type = "session_start"
+
+            event = create_event(
+                event_type=event_type,
+                agent_name=data.name,
+                framework="openai",
+            )
+            self.emit(event)
         except Exception as e:
             self._error_count += 1
             logger.error(f"OpenAIAdapter error in on_span_start: {e}", exc_info=True)
@@ -267,14 +334,24 @@ class OpenAIAdapter(TracingProcessor):
     # ========================================================================
 
     def _handle_agent_span(self, span: Any, data: AgentSpanData) -> None:
-        """Emit session_end event for a completed agent span.
+        """Emit agent_end for a completed agent span.
+
+        Emits session_end instead when this span opened its own session in
+        on_span_start (fallback path with no active trace).
 
         Args:
             span: Completed agent span
             data: AgentSpanData with name, tools, handoffs, output_type
         """
+        key = self._span_key(span)
+        if key in self._fallback_root_spans:
+            self._fallback_root_spans.discard(key)
+            event_type = "session_end"
+        else:
+            event_type = "agent_end"
+
         event_kwargs: dict[str, Any] = dict(
-            event_type="session_end",
+            event_type=event_type,
             agent_name=data.name,
             framework="openai",
             tools=data.tools,
@@ -444,6 +521,16 @@ class OpenAIAdapter(TracingProcessor):
     # ========================================================================
     # Helpers
     # ========================================================================
+
+    def _has_active_trace(self, span: Any) -> bool:
+        """Return True if on_trace_start was observed for this span's trace."""
+        trace_id = getattr(span, "trace_id", None)
+        return trace_id is not None and trace_id in self._active_traces
+
+    @staticmethod
+    def _span_key(span: Any) -> Any:
+        """Stable key for a span across on_span_start/on_span_end."""
+        return getattr(span, "span_id", None) or id(span)
 
     def _compute_duration(self, span: Any) -> Optional[float]:
         """Compute span duration in milliseconds from ISO timestamps.

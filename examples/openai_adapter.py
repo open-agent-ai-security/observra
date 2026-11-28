@@ -62,7 +62,8 @@ add_trace_processor(adapter)  # register alongside default processors
 # print(result.final_output)
 
 # The adapter captures these events automatically:
-#   - session_start / session_end (from agent spans)
+#   - session_start / session_end (from the SDK trace, one per Runner.run)
+#   - agent_start / agent_end (from agent spans, one pair per agent)
 #   - model_response (with input/output tokens, cost)
 #   - tool_end (with tool name, duration)
 #   - agent_handoff / agent_handoff_error (multi-agent transitions with source/target)
