@@ -12,6 +12,9 @@ for how releases are cut.
 
 ## [Unreleased]
 
+### Fixed
+- The OpenAI Agents adapter keeps a multi-agent run in one session: trace/session context is initialised once per SDK trace (`session_start`/`session_end` on trace start/end) and each agent span emits `agent_start`/`agent_end`, so after a handoff the orchestrator, the `agent_handoff` event and the target agent share one `session_id`/`trace_id` instead of each agent getting its own session (closes #133).
+
 ## [1.1.2] — 2026-09-11
 
 ### Added

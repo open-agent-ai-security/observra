@@ -3,8 +3,9 @@
 
 """Co-located tests for the OpenAI adapter.
 
-Validates Protocol conformance, all 4 span type handlers (AgentSpanData,
-GenerationSpanData, FunctionSpanData, HandoffSpanData), token extraction
+Validates Protocol conformance, trace-level session lifecycle (on_trace_start /
+on_trace_end), all 4 span type handlers (AgentSpanData, GenerationSpanData,
+FunctionSpanData, HandoffSpanData), token extraction
 via normalize_openai_tokens(), pricing config loading, error resilience,
 cost_threshold_exceeded with only-once guard, queue routing, and dropped events.
 
@@ -75,7 +76,20 @@ def _init_context():
 # ---------------------------------------------------------------------------
 
 
-def _make_agent_span(name="test_agent", tools=None, handoffs=None, output_type="str"):
+def _make_trace(name="Agent workflow", trace_id="trace-001"):
+    """Create a mock SDK Trace object."""
+    return types.SimpleNamespace(trace_id=trace_id, name=name)
+
+
+def _make_agent_span(
+    name="test_agent",
+    tools=None,
+    handoffs=None,
+    output_type="str",
+    span_id="span-agent-001",
+    trace_id="trace-001",
+    error=None,
+):
     """Create a mock span with AgentSpanData."""
     data = _MockAgentSpanData(
         name=name,
@@ -84,12 +98,12 @@ def _make_agent_span(name="test_agent", tools=None, handoffs=None, output_type="
         output_type=output_type,
     )
     return types.SimpleNamespace(
-        span_id="span-agent-001",
-        trace_id="trace-001",
+        span_id=span_id,
+        trace_id=trace_id,
         parent_id=None,
         started_at="2026-02-18T10:00:00Z",
         ended_at="2026-02-18T10:00:05Z",
-        error=None,
+        error=error,
         span_data=data,
     )
 
@@ -164,30 +178,170 @@ def test_openai_adapter_satisfies_protocol():
 
 
 # ---------------------------------------------------------------------------
-# 2. AgentSpanData on_span_start -> session_start
+# 2. Trace lifecycle -> session_start / session_end
 # ---------------------------------------------------------------------------
 
 
-def test_agent_span_emits_session_start_on_span_start():
-    """on_span_start with AgentSpanData must emit session_start event."""
+def test_trace_start_initializes_context_and_emits_session_start():
+    """on_trace_start must (re)initialize trace/session context and emit session_start."""
     from observra.adapters.openai.adapter import OpenAIAdapter
+    from observra.core.context import get_session_id, get_trace_id
+
+    before_trace, before_session = get_trace_id(), get_session_id()
 
     adapter = OpenAIAdapter()
-    adapter.on_span_start(_make_agent_span(name="test_agent"))
+    adapter.on_trace_start(_make_trace(name="Triage workflow"))
 
     assert len(adapter._events) == 1
     event = adapter._events[0]
     assert event.event_type == "session_start"
-    assert event.agent_name == "test_agent"
+    assert event.agent_name == "Triage workflow"
+    assert event.framework == "openai"
+    # Fresh context per trace
+    assert event.trace_id != before_trace
+    assert event.session_id != before_session
+
+
+def test_trace_end_emits_session_end_in_same_session():
+    """on_trace_end must emit session_end sharing the trace's session_id/trace_id."""
+    from observra.adapters.openai.adapter import OpenAIAdapter
+
+    adapter = OpenAIAdapter()
+    trace = _make_trace(name="Triage workflow")
+    adapter.on_trace_start(trace)
+    adapter.on_trace_end(trace)
+
+    assert [e.event_type for e in adapter._events] == ["session_start", "session_end"]
+    start, end = adapter._events
+    assert end.agent_name == "Triage workflow"
+    assert end.session_id == start.session_id
+    assert end.trace_id == start.trace_id
 
 
 # ---------------------------------------------------------------------------
-# 3. AgentSpanData on_span_end -> session_end
+# 3. AgentSpanData inside a trace -> agent_start / agent_end
 # ---------------------------------------------------------------------------
 
 
-def test_agent_span_emits_session_end_on_span_end():
-    """on_span_start then on_span_end with AgentSpanData must produce session_end."""
+def test_agent_span_in_trace_emits_agent_start_and_agent_end():
+    """Agent spans inside an active trace emit agent_start/agent_end, not a new session."""
+    from observra.adapters.openai.adapter import OpenAIAdapter
+
+    adapter = OpenAIAdapter()
+    adapter.on_trace_start(_make_trace())
+    span = _make_agent_span(name="test_agent", tools=["calc"], handoffs=["other"], output_type="Answer")
+    adapter.on_span_start(span)
+    adapter.on_span_end(span)
+
+    event_types = [e.event_type for e in adapter._events]
+    assert event_types == ["session_start", "agent_start", "agent_end"]
+
+    agent_start = adapter._events[1]
+    assert agent_start.agent_name == "test_agent"
+
+    agent_end = adapter._events[2]
+    assert agent_end.agent_name == "test_agent"
+    assert agent_end.framework == "openai"
+    assert agent_end.data["tools"] == ["calc"]
+    assert agent_end.data["handoffs"] == ["other"]
+    # agent_end is a hot-path event type: string values (output_type,
+    # error_message) are nulled by create_event, but the keys are present.
+    assert "output_type" in agent_end.data
+    assert agent_end.data.get("error_message") is None
+
+
+def test_agent_span_error_still_emits_agent_end():
+    """A failed agent span must still emit agent_end (exception-safe, error key present)."""
+    from observra.adapters.openai.adapter import OpenAIAdapter
+
+    adapter = OpenAIAdapter()
+    adapter.on_trace_start(_make_trace())
+    span = _make_agent_span(name="test_agent", error=types.SimpleNamespace(message="boom"))
+    adapter.on_span_start(span)
+    adapter.on_span_end(span)
+
+    agent_end = next(e for e in adapter._events if e.event_type == "agent_end")
+    assert agent_end.agent_name == "test_agent"
+    assert "error_message" in agent_end.data
+    assert adapter._error_count == 0
+
+
+def test_multi_agent_handoff_shares_one_session():
+    """Orchestrator -> specialist handoff inside one trace must share session_id/trace_id.
+
+    Mirrors the span sequence Runner.run produces: on a handoff the runner finishes
+    the current agent span and opens a sibling agent span for the new agent, with the
+    handoff span nested inside the source agent's span.
+    """
+    from observra.adapters.openai.adapter import OpenAIAdapter
+
+    adapter = OpenAIAdapter()
+    trace = _make_trace(name="Triage workflow", trace_id="trace-multi")
+
+    orchestrator = _make_agent_span(
+        name="orchestrator", handoffs=["specialist"], span_id="span-orch", trace_id="trace-multi"
+    )
+    handoff = _make_handoff_span(from_agent="orchestrator", to_agent="specialist", parent_id="span-orch")
+    specialist = _make_agent_span(name="specialist", span_id="span-spec", trace_id="trace-multi")
+
+    adapter.on_trace_start(trace)
+    adapter.on_span_start(orchestrator)
+    adapter.on_span_end(handoff)
+    adapter.on_span_end(orchestrator)
+    adapter.on_span_start(specialist)
+    adapter.on_span_end(specialist)
+    adapter.on_trace_end(trace)
+
+    event_types = [e.event_type for e in adapter._events]
+    assert event_types == [
+        "session_start",
+        "agent_start",
+        "agent_handoff",
+        "agent_end",
+        "agent_start",
+        "agent_end",
+        "session_end",
+    ], event_types
+
+    # One session, one trace for the whole run
+    assert len({e.session_id for e in adapter._events}) == 1
+    assert len({e.trace_id for e in adapter._events}) == 1
+
+    # The handoff is joinable to the target agent's events
+    handoff_event = next(e for e in adapter._events if e.event_type == "agent_handoff")
+    specialist_events = [e for e in adapter._events if e.agent_name == "specialist"]
+    assert specialist_events, "specialist agent_start/agent_end must be emitted"
+    assert all(e.session_id == handoff_event.session_id for e in specialist_events)
+    assert handoff_event.data["source_agent"] == "orchestrator"
+    assert handoff_event.data["target_agent"] == "specialist"
+
+
+def test_consecutive_traces_get_distinct_sessions():
+    """Two sequential traces must not share a session_id."""
+    from observra.adapters.openai.adapter import OpenAIAdapter
+
+    adapter = OpenAIAdapter()
+    for i in range(2):
+        trace = _make_trace(trace_id=f"trace-{i}")
+        span = _make_agent_span(name="agent", span_id=f"span-{i}", trace_id=f"trace-{i}")
+        adapter.on_trace_start(trace)
+        adapter.on_span_start(span)
+        adapter.on_span_end(span)
+        adapter.on_trace_end(trace)
+
+    starts = [e for e in adapter._events if e.event_type == "session_start"]
+    assert len(starts) == 2
+    assert starts[0].session_id != starts[1].session_id
+    assert starts[0].trace_id != starts[1].trace_id
+
+
+# ---------------------------------------------------------------------------
+# 3b. AgentSpanData without an active trace -> fallback session
+# ---------------------------------------------------------------------------
+
+
+def test_agent_span_without_trace_falls_back_to_own_session():
+    """An agent span for a trace never started opens its own session (fallback)."""
     from observra.adapters.openai.adapter import OpenAIAdapter
 
     adapter = OpenAIAdapter()
@@ -196,12 +350,39 @@ def test_agent_span_emits_session_end_on_span_end():
     adapter.on_span_end(span)
 
     event_types = [e.event_type for e in adapter._events]
-    assert "session_start" in event_types
-    assert "session_end" in event_types
+    assert event_types == ["session_start", "session_end"]
+    assert adapter._events[0].agent_name == "test_agent"
+    assert adapter._events[1].agent_name == "test_agent"
+    assert adapter._events[0].session_id == adapter._events[1].session_id
+    assert adapter._error_count == 0
 
-    session_end = next(e for e in adapter._events if e.event_type == "session_end")
-    assert session_end.agent_name == "test_agent"
-    assert session_end.framework == "openai"
+
+def test_agent_span_without_span_id_or_trace_id_is_still_captured():
+    """Minimal spans (only span_data) must still produce a canonical event, not an error."""
+    from observra.adapters.openai.adapter import OpenAIAdapter
+
+    adapter = OpenAIAdapter()
+    span = types.SimpleNamespace(span_data=_MockAgentSpanData(name="bare", tools=[], handoffs=None, output_type="str"))
+    adapter.on_span_start(span)
+
+    assert [e.event_type for e in adapter._events] == ["session_start"]
+    assert adapter._error_count == 0
+
+
+def test_trace_callbacks_are_exception_safe():
+    """on_trace_start/on_trace_end with a hostile trace object must not raise."""
+    from observra.adapters.openai.adapter import OpenAIAdapter
+
+    class _RaisingTrace:
+        @property
+        def trace_id(self):
+            raise RuntimeError("no trace_id for you")
+
+    adapter = OpenAIAdapter()
+    adapter.on_trace_start(_RaisingTrace())
+    adapter.on_trace_end(_RaisingTrace())
+
+    assert adapter._error_count == 2
 
 
 # ---------------------------------------------------------------------------

@@ -86,7 +86,7 @@ Other frameworks follow the same two-step pattern — see the [getting-started g
 |-----------|---------|--------|-----------------|
 | [Google ADK](docs/getting-started/adk.md) | `[adk]` | Stable | LLM calls, tool calls, delegation depth, cost |
 | [Claude SDK](docs/getting-started/claude.md) | `[claude]` | Stable | Tool calls, model responses, session cost |
-| [OpenAI Agents SDK](docs/getting-started/openai.md) | `[openai-agents]` | Stable | Spans, tool calls, agent handoffs, cost |
+| [OpenAI Agents SDK](docs/getting-started/openai.md) | `[openai-agents]` | Stable | Sessions, agent spans, tool calls, agent handoffs, cost |
 | [LangChain / LangGraph](docs/getting-started/langchain.md) | `[langchain]` | Stable | Chain runs, tool calls, LLM calls, cost |
 | [Pydantic AI](docs/getting-started/pydantic-ai.md) | `[pydantic-ai]` | Stable | Agent runs, tool calls, model calls |
 
