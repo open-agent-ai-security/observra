@@ -13,6 +13,7 @@ Usage:
 
 from observra import (
     TelemetryEvent,
+    configure_redactor,
     create_logging_handler,
     create_plugin,
     emit,
@@ -66,6 +67,7 @@ __all__ = [
     "create_logging_handler",
     "emit",
     "initialize_session",
+    "configure_redactor",
     "get_stats",
     "get_metrics",
     "observability",

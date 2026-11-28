@@ -159,6 +159,53 @@ def test_initialize_misrouted_kwargs_warning(tmp_path, caplog):
     assert any("cost_threshold_usd" in record.message for record in caplog.records if record.levelname == "WARNING")
 
 
+def test_misrouted_kwargs_warning_names_resolvable_apis(tmp_path, caplog):
+    """Every `observra.<name>(...)` the warning recommends must exist at the top level (#92).
+
+    The warning used to point at configure_redactor() and initialize_session()
+    while neither was exported from the package, so following its advice failed.
+    """
+    import logging
+    import re
+
+    with caplog.at_level(logging.WARNING):
+        telemetry.initialize(
+            backend="jsonl",
+            path=str(tmp_path / "telemetry.jsonl"),
+            custom_patterns=[],
+            session_id="s",
+            cost_threshold_usd=1,
+            pricing_config="pricing.json",
+        )
+
+    messages = [r.message for r in caplog.records if r.levelname == "WARNING"]
+    assert messages, "misrouted kwargs must produce a warning"
+
+    recommended = set(re.findall(r"observra\.([A-Za-z_]+)\(", " ".join(messages)))
+    assert {"configure_redactor", "create_plugin", "initialize_session"} <= recommended
+    for name in recommended:
+        assert callable(getattr(telemetry, name, None)), (
+            f"warning recommends observra.{name}() but observra.{name} is not exported"
+        )
+
+
+def test_configure_redactor_exported_and_applies_custom_patterns():
+    """observra.configure_redactor must resolve at top level and affect cold-path events (#92)."""
+    from observra.core.context import initialize_trace
+
+    assert "configure_redactor" in telemetry.__all__
+    assert telemetry.configure_redactor is telemetry.core.events.configure_redactor
+
+    initialize_trace()
+    try:
+        telemetry.configure_redactor(custom_patterns=[(r"ACME_TOKEN_[A-Z0-9]+", "ACME_TOKEN")])
+        event = create_event("model_error", error_message="auth failed with ACME_TOKEN_ABC123")
+        assert "[REDACTED:ACME_TOKEN]" in event.data["error_message"]
+        assert "ACME_TOKEN_ABC123" not in event.data["error_message"]
+    finally:
+        telemetry.configure_redactor()  # restore built-in patterns for other tests
+
+
 # ── Public API Surface Stability ─────────────────────────────────────────────
 
 _PUBLIC_API_STABLE_SURFACE = frozenset(
@@ -169,6 +216,7 @@ _PUBLIC_API_STABLE_SURFACE = frozenset(
         "create_logging_handler",
         "emit",
         "initialize_session",
+        "configure_redactor",  # #92: warning guidance must be directly callable
         "get_stats",
         "get_metrics",  # Phase 38 OBS-01: stable self-metrics API
         "observability",  # Phase 38 OBS-01: observability module
