@@ -12,6 +12,9 @@ for how releases are cut.
 
 ## [Unreleased]
 
+### Added
+- LlamaIndex adapter — `create_plugin("llamaindex")` captures agent runs, multi-agent handoffs, model calls, and tool calls from LlamaIndex agents and workflows through its instrumentation dispatcher. Install with `pip install observra[llamaindex]`. See [docs/getting-started/llamaindex.md](docs/getting-started/llamaindex.md).
+
 ## [1.1.2] — 2026-09-11
 
 ### Added

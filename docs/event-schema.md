@@ -33,7 +33,7 @@ Every event serialized by observra contains:
 | `session_id` | string (ULID) | yes | Session identifier |
 | `span_id` | string (ULID) | yes | Current span identifier |
 | `event_type` | string | yes | One of the defined CIM event types |
-| `framework` | string | no | Source framework (adk, claude, openai, langgraph, pydantic-ai, mcp) |
+| `framework` | string | no | Source framework (adk, claude, openai, langgraph, pydantic-ai, llamaindex, mcp) |
 | `agent_name` | string | no | Name of the agent |
 | `tool_name` | string | no | Name of the tool being called |
 | `model_name` | string | no | Name of the model being used |

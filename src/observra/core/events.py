@@ -158,6 +158,7 @@ FrameworkName = Literal[
     "openai",
     "langgraph",
     "pydantic-ai",
+    "llamaindex",
     "copilot",
     "mcp",
     "openclaw",

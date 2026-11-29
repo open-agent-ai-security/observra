@@ -12,7 +12,7 @@ framework.
 
 ## Start here
 
-- **Quickstart** — wire observra into your framework: [ADK](getting-started/adk.md), [Claude](getting-started/claude.md), [OpenAI](getting-started/openai.md), [LangChain](getting-started/langchain.md), [Pydantic AI](getting-started/pydantic-ai.md)
+- **Quickstart** — wire observra into your framework: [ADK](getting-started/adk.md), [Claude](getting-started/claude.md), [OpenAI](getting-started/openai.md), [LangChain](getting-started/langchain.md), [Pydantic AI](getting-started/pydantic-ai.md), [LlamaIndex](getting-started/llamaindex.md)
 - [Architecture](architecture.md) — how the capture → queue → backend pipeline fits together
 - [Event Schema](event-schema.md) — the Common Information Model (CIM) event contract
 - [Production Deployment](production-deployment.md) — backends, OTel export, and operational guidance

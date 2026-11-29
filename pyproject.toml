@@ -67,6 +67,9 @@ safe-regex = [
 litellm = [
     "litellm>=1.0.0",
 ]
+llamaindex = [
+    "llama-index-core>=0.13.0",
+]
 tui = [
     "textual>=0.70.0",
 ]
@@ -94,7 +97,7 @@ where = ["src"]
 include = ["observra*"]
 
 [tool.setuptools.package-data]
-observra = ["pricing/*.json", "adapters/adk/pricing.json", "adapters/claude/pricing.json", "adapters/openai/pricing.json", "adapters/langchain/pricing.json", "adapters/pydantic_ai/pricing.json"]
+observra = ["pricing/*.json", "adapters/adk/pricing.json", "adapters/claude/pricing.json", "adapters/openai/pricing.json", "adapters/langchain/pricing.json", "adapters/pydantic_ai/pricing.json", "adapters/llamaindex/pricing.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "src/observra/adapters"]

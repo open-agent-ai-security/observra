@@ -23,3 +23,4 @@
 | LangChain Core | 1.0.0 |
 | LangGraph | 0.2.0 |
 | Pydantic AI | < 2.0.0 |
+| LlamaIndex Core | 0.13.0 |

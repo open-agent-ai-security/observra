@@ -42,7 +42,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install all stable extras
-        run: pip install -e ".[test,otel,adk,langchain,pydantic-ai,claude,openai-agents]"
+        run: pip install -e ".[test,otel,adk,langchain,pydantic-ai,claude,openai-agents,llamaindex]"
 
       - name: Run tests
         run: pytest tests/unit/ -x --tb=short
