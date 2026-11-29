@@ -208,7 +208,7 @@ def create_plugin(framework: str = "adk", **kwargs):
 
     Args:
         framework: One of ``"adk"``, ``"claude"``, ``"openai"``,
-            ``"langchain"``, or ``"pydantic-ai"``.
+            ``"langchain"``, ``"pydantic-ai"``, ``"litellm"``, or ``"llamaindex"``.
         **kwargs: Passed to the adapter constructor (framework-specific).
 
     Returns:
@@ -261,9 +261,14 @@ def create_plugin(framework: str = "adk", **kwargs):
         adapter = LiteLLMAdapter(queue=queue, **kwargs)
         litellm.callbacks.append(adapter)
         return adapter
+    elif framework in ("llamaindex", "llama-index"):
+        from observra.adapters.llamaindex import LlamaIndexAdapter
+
+        return LlamaIndexAdapter(queue=queue, **kwargs).instrument()
     else:
         raise ValueError(
-            f"Unknown framework: {framework!r}. Supported: adk, claude, openai, langchain, pydantic-ai, litellm"
+            f"Unknown framework: {framework!r}. "
+            "Supported: adk, claude, openai, langchain, pydantic-ai, litellm, llamaindex"
         )
 
 

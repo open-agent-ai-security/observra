@@ -66,6 +66,7 @@ require the framework extra and model credentials.
 | [`openai_adapter.py`](openai_adapter.py) | OpenAI Agents SDK | `observra[openai-agents]` | |
 | [`langgraph_adapter.py`](langgraph_adapter.py) | LangGraph / LangChain | `observra[langchain]` | |
 | [`pydantic_ai_adapter.py`](pydantic_ai_adapter.py) | Pydantic AI | `observra[pydantic-ai]` | |
+| [`llamaindex_adapter.py`](llamaindex_adapter.py) | LlamaIndex | `observra[llamaindex]` | Multi-agent workflow with a handoff |
 
 ### ADK: two integration styles
 

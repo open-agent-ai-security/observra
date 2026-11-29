@@ -5,7 +5,7 @@
 
 Provides NormalizedTokens dataclass and per-framework normalize_*_tokens()
 functions. All adapters import from here to maintain a single canonical token
-shape across ADK, Claude, OpenAI, pydantic-ai, and future integrations.
+shape across ADK, Claude, OpenAI, pydantic-ai, LlamaIndex, and future integrations.
 
 Also provides shared safe_serialize() and estimate_tokens() utilities used
 by ADK, Claude, OpenAI, and future framework adapters.
@@ -228,6 +228,99 @@ def normalize_langchain_tokens(response) -> Optional[NormalizedTokens]:
     except Exception:
         pass
 
+    return None
+
+
+def _usage_field(usage, *names):
+    """Read the first present, non-None field from a usage dict or object."""
+    for name in names:
+        value = usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
+        if value is not None:
+            return value
+    return None
+
+
+def _tokens_from_usage(usage) -> Optional[NormalizedTokens]:
+    """Build NormalizedTokens from one provider usage dict/object, or None if it has no counts."""
+    if usage is None:
+        return None
+    try:
+        input_tokens = int(_usage_field(usage, "prompt_tokens", "input_tokens", "prompt_token_count") or 0)
+        output_tokens = int(_usage_field(usage, "completion_tokens", "output_tokens", "candidates_token_count") or 0)
+        if not (input_tokens or output_tokens):
+            return None
+        total_tokens = int(_usage_field(usage, "total_tokens", "total_token_count") or 0)
+
+        cached_raw = _usage_field(usage, "cache_read_input_tokens", "cached_content_token_count")
+        reasoning_raw = _usage_field(usage, "thoughts_token_count")
+        input_details = _usage_field(usage, "prompt_tokens_details", "input_tokens_details")
+        if cached_raw is None and input_details is not None:
+            cached_raw = _usage_field(input_details, "cached_tokens")
+        output_details = _usage_field(usage, "completion_tokens_details", "output_tokens_details")
+        if reasoning_raw is None and output_details is not None:
+            reasoning_raw = _usage_field(output_details, "reasoning_tokens")
+
+        return NormalizedTokens(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            total_tokens=total_tokens or (input_tokens + output_tokens),
+            cached_tokens=int(cached_raw) if cached_raw else None,
+            reasoning_tokens=int(reasoning_raw) if reasoning_raw else None,
+        )
+    except Exception:
+        return None
+
+
+def normalize_llamaindex_tokens(response) -> Optional[NormalizedTokens]:
+    """Convert a LlamaIndex ChatResponse / CompletionResponse to NormalizedTokens.
+
+    LlamaIndex has no single usage field; each LLM integration reports usage in
+    its own place. Sources are tried from the richest to the plainest:
+
+    1. response.raw.usage / response.raw["usage"] — the provider's own usage
+       object (OpenAI ``prompt_tokens``/``completion_tokens`` with
+       ``*_tokens_details``; Anthropic ``input_tokens``/``output_tokens`` with
+       ``cache_read_input_tokens``)
+    2. response.raw["usage_metadata"] — Gemini (``prompt_token_count``,
+       ``candidates_token_count``, ``cached_content_token_count``,
+       ``thoughts_token_count``)
+    3. response.additional_kwargs["usage"] — OpenAI Responses API
+    4. response.additional_kwargs — flat ``prompt_tokens``/``completion_tokens``/
+       ``total_tokens`` (OpenAI, Gemini, Ollama, Bedrock Converse)
+    5. response.message.additional_kwargs["usage"] — Anthropic streaming
+
+    Uses duck typing throughout — no hard dependency on llama-index types.
+
+    Args:
+        response: ChatResponse or CompletionResponse from an LLM end event.
+                  Pass None to get None back (no-op).
+
+    Returns:
+        NormalizedTokens if token data is available, else None.
+    """
+    if response is None:
+        return None
+
+    candidates = []
+    try:
+        raw = getattr(response, "raw", None)
+        if raw is not None:
+            candidates.append(_usage_field(raw, "usage"))
+            candidates.append(_usage_field(raw, "usage_metadata"))
+        additional = getattr(response, "additional_kwargs", None)
+        if isinstance(additional, dict):
+            candidates.append(additional.get("usage"))
+            candidates.append(additional)
+        message_additional = getattr(getattr(response, "message", None), "additional_kwargs", None)
+        if isinstance(message_additional, dict):
+            candidates.append(message_additional.get("usage"))
+    except Exception:
+        return None
+
+    for usage in candidates:
+        tokens = _tokens_from_usage(usage)
+        if tokens is not None:
+            return tokens
     return None
 
 

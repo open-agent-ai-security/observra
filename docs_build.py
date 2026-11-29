@@ -69,6 +69,7 @@ PAGES = [
     ("getting-started/openai.md", "Quickstart · OpenAI"),
     ("getting-started/langchain.md", "Quickstart · LangChain"),
     ("getting-started/pydantic-ai.md", "Quickstart · Pydantic AI"),
+    ("getting-started/llamaindex.md", "Quickstart · LlamaIndex"),
     ("architecture.md", "Architecture"),
     ("event-schema.md", "Event Schema"),
     ("production-deployment.md", "Production Deployment"),

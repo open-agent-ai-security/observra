@@ -37,6 +37,7 @@ pip install observra[claude]        # Claude Agent SDK
 pip install observra[openai-agents] # OpenAI Agents SDK
 pip install observra[langchain]     # LangChain / LangGraph
 pip install observra[pydantic-ai]   # Pydantic AI
+pip install observra[llamaindex]    # LlamaIndex
 ```
 
 With backend extras:
@@ -89,6 +90,7 @@ Other frameworks follow the same two-step pattern — see the [getting-started g
 | [OpenAI Agents SDK](docs/getting-started/openai.md) | `[openai-agents]` | Stable | Spans, tool calls, agent handoffs, cost |
 | [LangChain / LangGraph](docs/getting-started/langchain.md) | `[langchain]` | Stable | Chain runs, tool calls, LLM calls, cost |
 | [Pydantic AI](docs/getting-started/pydantic-ai.md) | `[pydantic-ai]` | Stable | Agent runs, tool calls, model calls |
+| [LlamaIndex](docs/getting-started/llamaindex.md) | `[llamaindex]` | Provisional | Agent runs, agent handoffs, tool calls, model calls, cost |
 
 ## Backends
 
@@ -147,6 +149,7 @@ backend = MultiBackend([span_backend, log_backend])
 | `[openai-agents]` | `openai-agents>=0.9.0` |
 | `[langchain]` | `langchain-core>=1.0.0`, `langgraph>=0.2.0` |
 | `[pydantic-ai]` | `pydantic-ai<2.0.0`, `opentelemetry-sdk>=1.0.0` |
+| `[llamaindex]` | `llama-index-core>=0.13.0` |
 | `[otel]` | `opentelemetry-sdk>=1.0.0`, `opentelemetry-exporter-otlp-proto-http>=1.0.0` |
 | `[exabeam]` | `requests>=2.32.0` |
 | `[safe-regex]` | `google-re2>=1.1` |
