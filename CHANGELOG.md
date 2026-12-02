@@ -12,6 +12,9 @@ for how releases are cut.
 
 ## [Unreleased]
 
+### Fixed
+- `examples/siem_parser.json` now lists the `suspicious_sequence` field and the "Suspicious Tool Sequence" detection rule, which `observra.core.rules` has evaluated since the rule set was introduced but the SIEM parser example and the ADK field-coverage meta-test never documented.
+
 ## [1.1.2] — 2026-09-11
 
 ### Added

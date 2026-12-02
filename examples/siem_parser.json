@@ -200,6 +200,12 @@
       "description": "Maximum allowed delegation depth",
       "nullable": true
     },
+    "suspicious_sequence": {
+      "type": "boolean",
+      "description": "True when the session's tool call order matched a known suspicious pattern (detect_suspicious_sequence in observra.core.sequences). Current pattern: a read-like tool (read/get/fetch/search/list/download/open/load) and an outbound tool (http/request/post/send/call/api/webhook/upload) in the same session — a possible data-exfiltration path. Set by hosts that run the detector, e.g. MCP proxy skill_invocation events; the ADK plugin records data.tool_sequence only. Review data.tool_sequence for the actual call order.",
+      "nullable": true,
+      "index": true
+    },
     "triggered_rules": {
       "type": "array",
       "description": "List of detection rule names that fired on this event (evaluated at emit time by the agent_telemetry library). Null when no rules matched.",
@@ -302,6 +308,14 @@
       "condition": "event_type == 'model_response' AND cost_usd > 0.50",
       "description": "Single model call cost exceeded $0.50 — potential runaway agent",
       "fields": ["cost_usd", "input_tokens", "output_tokens", "model_name", "agent_name", "session_id"]
+    },
+    {
+      "name": "Suspicious Tool Sequence",
+      "severity": "medium",
+      "condition": "suspicious_sequence == true",
+      "siem_query": "triggered_rules contains 'Suspicious Tool Sequence'",
+      "description": "Tool call order in this session matched a known suspicious pattern (read-like tool followed by an outbound/external tool — possible data exfiltration). Review data.tool_sequence for the exact call order and tool_name for the call that completed the pattern",
+      "fields": ["suspicious_sequence", "data.tool_sequence", "tool_name", "agent_name", "session_id", "framework"]
     }
   ],
   "correlation_keys": {

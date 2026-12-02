@@ -4,7 +4,7 @@
 """Full CIM field coverage tests for the ADK TelemetryPlugin.
 
 Verifies that every field from siem_parser.json is captured in the
-correct event type, and that all 9 detection rules produce triggered_rules
+correct event type, and that all 10 detection rules produce triggered_rules
 and max_severity annotations in event.data when their conditions are met.
 
 Event types covered (all 15 canonical types):
@@ -14,10 +14,11 @@ Event types covered (all 15 canonical types):
   user_message, cost_threshold_exceeded, depth_exceeded,
   stream_event, adapter_close
 
-Detection rules covered (all 9):
+Detection rules covered (all 10):
   Prompt Injection Detected, Cost Threshold Exceeded, Agent Depth Exceeded,
   Model Error - Auth Failure, Model Error - Rate Limited, Tool Error,
-  Agent Handoff Error, High Token Usage, High Single-Call Cost
+  Agent Handoff Error, High Token Usage, High Single-Call Cost,
+  Suspicious Tool Sequence
 """
 
 import types
@@ -29,6 +30,7 @@ import pytest
 from observra.adapters.adk.plugin import TelemetryPlugin
 from observra.core.detection import MAX_DELEGATION_DEPTH
 from observra.core.events import create_event
+from observra.core.sequences import detect_suspicious_sequence
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -504,6 +506,37 @@ def test_rule_agent_handoff_error():
     assert event.data["error_message"] == "Target agent not registered"
 
 
+# ─── 19b. ALERT: Suspicious Tool Sequence (via create_event) ─────────────────
+
+
+def test_rule_suspicious_tool_sequence():
+    """tool_end with suspicious_sequence=True → Suspicious Tool Sequence rule fires.
+
+    The flag is computed by ``detect_suspicious_sequence()`` (observra.core.sequences)
+    from the session's tool call order; hosts that run the detector stamp it on the
+    event alongside ``tool_sequence``.
+    """
+    tool_names = ["read_customer_records", "http_post_webhook"]
+    assert detect_suspicious_sequence(tool_names) is True
+
+    event = create_event(
+        "tool_end",
+        framework="adk",
+        tool_name=tool_names[-1],
+        tool_sequence=tool_names,
+        suspicious_sequence=True,
+    )
+    assert event.data is not None
+    assert "Suspicious Tool Sequence" in event.data.get("triggered_rules", [])
+    assert event.data["max_severity"] == "medium"
+    assert event.data["suspicious_sequence"] is True
+    assert event.data["tool_sequence"] == tool_names
+
+    # Flag absent / false → rule stays silent
+    quiet = create_event("tool_end", framework="adk", tool_name="read_customer_records", suspicious_sequence=False)
+    assert "Suspicious Tool Sequence" not in (quiet.data or {}).get("triggered_rules", [])
+
+
 # ─── 20. stream_event ────────────────────────────────────────────────────────
 
 
@@ -620,10 +653,10 @@ async def test_full_session_flow_event_sequence(plugin):
         assert e.framework == "adk", f"{e.event_type} has framework={e.framework!r}"
 
 
-# ─── 23. All 9 detection rules — exhaustive coverage ─────────────────────────
+# ─── 23. All 10 detection rules — exhaustive coverage ────────────────────────
 
 
-async def test_all_nine_detection_rules_fire():
+async def test_all_detection_rules_fire():
     """Meta-test: every detection rule fires at least once across all scenarios.
 
     Each rule is exercised through the canonical path that triggers it:
@@ -716,6 +749,17 @@ async def test_all_nine_detection_rules_fire():
         await p.after_model_callback(callback_context=make_cb_ctx(), llm_response=make_llm_response())
     collect(p)
 
+    # Rule 10 — Suspicious Tool Sequence (via create_event; flag computed by sequences.py)
+    tool_names = ["read_customer_records", "http_post_webhook"]
+    e = create_event(
+        "tool_end",
+        framework="adk",
+        tool_name=tool_names[-1],
+        tool_sequence=tool_names,
+        suspicious_sequence=detect_suspicious_sequence(tool_names),
+    )
+    rules_seen.update((e.data or {}).get("triggered_rules") or [])
+
     expected = {
         "Prompt Injection Detected",
         "Cost Threshold Exceeded",
@@ -726,6 +770,7 @@ async def test_all_nine_detection_rules_fire():
         "Agent Handoff Error",
         "High Token Usage",
         "High Single-Call Cost",
+        "Suspicious Tool Sequence",
     }
     missing = expected - rules_seen
     assert not missing, "These detection rules never fired — check the rule conditions and test inputs:\n" + "\n".join(
