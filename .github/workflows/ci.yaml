@@ -47,6 +47,26 @@ jobs:
       - name: Run tests
         run: pytest tests/unit/ -x --tb=short
 
+  # The minimal install contributors actually run `pytest tests/unit/` against
+  # (CONTRIBUTING.md): only the `test` extra, no otel/adk/etc. Every other job
+  # installs the extras, which masks the optional-dependency skip guards, so
+  # this is the only job that exercises them. See #130.
+  test-no-extras:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Install test extra only
+        run: pip install -e ".[test]"
+
+      - name: Run tests
+        run: pytest tests/unit/ -x --tb=short
+
   lint:
     runs-on: ubuntu-latest
     steps:
