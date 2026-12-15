@@ -10,6 +10,7 @@ initialize() without create_plugin(), which captures nothing — see issue #32.
 ADK is required (the [adk] extra). Tests skip cleanly when google-adk is absent.
 """
 
+import importlib.metadata
 import os
 import subprocess
 import sys
@@ -19,7 +20,14 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("google.adk", reason="requires the [adk] extra")
+# Check the installed distribution, not the importable name: other tests in the
+# suite (test_adapter_conformance_matrix.py) stub google.adk in sys.modules at
+# import time, which fools importorskip("google.adk") into running this module
+# against the stub. See issue #130.
+try:
+    importlib.metadata.version("google-adk")
+except importlib.metadata.PackageNotFoundError:
+    pytest.skip("requires the [adk] extra", allow_module_level=True)
 
 from google.adk.plugins import BasePlugin  # noqa: E402
 
