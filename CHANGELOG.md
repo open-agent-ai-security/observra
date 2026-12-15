@@ -12,6 +12,14 @@ for how releases are cut.
 
 ## [Unreleased]
 
+### Added
+- `configure_redactor()` is exported from the top-level package and the stable `observra.public` surface, so the guidance in the `initialize()` misrouted-kwargs warning is directly callable (closes #92).
+
+### Fixed
+- The `initialize()` misrouted-kwargs warning names fully-qualified, importable APIs (`observra.configure_redactor(...)`, `observra.create_plugin(...)`, `observra.initialize_session(...)`).
+- `docs/production-deployment.md` and `examples/custom_redaction.py` configure custom redaction via `configure_redactor()` instead of passing `custom_patterns` to `initialize()`, which was silently ignored.
+- `examples/cost_tracking.py` passes a `Decimal` for `cost_threshold_usd` (matching the adapter's annotation) and shows the real custom-pricing path instead of an `initialize()` call that would be ignored.
+
 ## [1.1.2] — 2026-09-11
 
 ### Added

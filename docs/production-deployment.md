@@ -320,15 +320,17 @@ app = FastAPI(lifespan=lifespan)
 
 - **Redaction is on by default** — API keys, tokens, and common secret patterns
   are scrubbed from event payloads before they reach any backend
-- **Add custom redaction patterns** for org-specific secrets:
+- **Add custom redaction patterns** for org-specific secrets with
+  `configure_redactor()` — `initialize()` does not accept `custom_patterns`
+  and warns if given them:
   ```python
-  observra.initialize(
-      backend="otel_log",
+  observra.configure_redactor(
       custom_patterns=[
           (r"sk-[a-zA-Z0-9]{48}", "OPENAI_KEY"),
           (r"ACME_TOKEN_[A-Z0-9]+", "ACME_TOKEN"),
       ],
   )
+  observra.initialize(backend="otel_log")
   ```
 - **Encryption at rest** — JSONL backend supports optional AES encryption:
   ```python

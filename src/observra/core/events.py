@@ -171,11 +171,26 @@ _redactor: Redactor = Redactor()
 def configure_redactor(custom_patterns: list[tuple[str, str]] | None = None) -> None:
     """Configure the module-level redactor with custom patterns.
 
-    Called by initialize() to set up custom redaction patterns.
-    Must be called before any events are created if custom patterns needed.
+    Replaces the redactor that ``create_event`` applies to cold-path events.
+    Call it before any events are created if custom patterns are needed.
+    ``initialize()`` does not accept ``custom_patterns`` and warns if given them.
+    Calling with ``None`` restores the built-in patterns only.
 
     Args:
-        custom_patterns: Optional list of (regex_pattern, marker_name) tuples.
+        custom_patterns: Optional list of ``(regex_pattern, marker_name)`` tuples.
+            Each match is replaced with ``[REDACTED:<marker_name>]``, in addition
+            to the built-in patterns.
+
+    Raises:
+        SafeRegexError: If a custom pattern is unsafe or syntactically invalid.
+
+    Example:
+        ```python
+        import observra
+
+        observra.configure_redactor(custom_patterns=[(r"ACME_TOKEN_[A-Z0-9]+", "ACME_TOKEN")])
+        observra.initialize(backend="jsonl")
+        ```
     """
     global _redactor
     _redactor = Redactor(custom_patterns=custom_patterns)
