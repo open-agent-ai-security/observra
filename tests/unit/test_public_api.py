@@ -3,10 +3,25 @@
 
 """Public API behavior tests for package-level ergonomics and lifecycle safety."""
 
+import importlib.metadata
+
 import pytest
 
 import observra as telemetry
 from observra.core.events import create_event
+
+
+def _dist_installed(name: str) -> bool:
+    try:
+        importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return False
+    return True
+
+
+# Checks the distribution, not sys.modules, so a stubbed google.adk from another
+# test module can never make this look installed (see issue #130).
+requires_adk = pytest.mark.skipif(not _dist_installed("google-adk"), reason="requires the [adk] extra")
 
 
 @pytest.fixture(autouse=True)
@@ -116,6 +131,7 @@ def test_initialize_failure_keeps_existing_pipeline(tmp_path):
     assert telemetry._worker._thread.is_alive()
 
 
+@requires_adk
 def test_plugin_survives_reinit(tmp_path):
     """Adapters created before re-init should enqueue to the new queue."""
     import time
